@@ -3,6 +3,10 @@ function cekApiKey(req, res, next) {
     return next();
   }
 
+  if ((req.headers.authorization || "").startsWith("Bearer ")) {
+    return next();
+  }
+
   const apiKey = req.headers["x-api-key"];
 
   if (!apiKey || apiKey !== process.env.API_KEY) {

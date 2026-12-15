@@ -1,5 +1,7 @@
 const express = require("express");
 const router = express.Router();
+const verifyToken = require("../middlewares/verifyToken");
+const hanyaRole = require("../middlewares/hanyaRole");
 
 const {
   getAllSongs,
@@ -16,12 +18,12 @@ router.get("/", getAllSongs);
 router.get("/:id", getSongById);
 
 // POST menambahkan lagu
-router.post("/", createSong);
+router.post("/", verifyToken, createSong);
 
 // PUT memperbarui lagu
-router.put("/:id", updateSong);
+router.put("/:id", verifyToken, updateSong);
 
 // DELETE menghapus lagu
-router.delete("/:id", deleteSong);
+router.delete("/:id", verifyToken, hanyaRole("admin"), deleteSong);
 
 module.exports = router;
