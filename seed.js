@@ -2,6 +2,7 @@ require("dotenv").config();
 
 const mongoose = require("mongoose");
 const Artist = require("./models/artistModel");
+const Album = require("./models/albumModel");
 const Song = require("./models/songModel");
 
 const ARTISTS = [
@@ -66,10 +67,15 @@ async function main() {
 
     for (const songData of SONGS) {
       const artist = artistByName.get(songData.namaArtis);
+      const album = await Album.findOneAndUpdate(
+        { namaAlbum: songData.namaAlbum, artisId: artist._id },
+        { $setOnInsert: { namaAlbum: songData.namaAlbum, artisId: artist._id } },
+        { upsert: true, new: true, setDefaultsOnInsert: true },
+      );
       const lagu = {
         judul: songData.judul,
         artisId: artist._id,
-        album: { namaAlbum: songData.namaAlbum },
+        albumId: album._id,
         tahunRilis: songData.tahunRilis,
         durasiDetik: songData.durasiDetik,
       };
@@ -78,7 +84,7 @@ async function main() {
         {
           judul: lagu.judul,
           artisId: lagu.artisId,
-          "album.namaAlbum": lagu.album.namaAlbum,
+          albumId: lagu.albumId,
         },
         { $setOnInsert: lagu },
         { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true },

@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const Artist = require("../models/artistModel");
+const Album = require("../models/albumModel");
 const Song = require("../models/songModel");
 
 // Mengambil semua data artis
@@ -182,11 +183,15 @@ const deleteArtist = async (req, res, next) => {
     const relatedSongs = await Song.countDocuments({
       artisId: id
     });
+    const relatedAlbums = await Album.countDocuments({
+      artisId: id
+    });
 
-    if (relatedSongs > 0) {
+    if (relatedSongs > 0 || relatedAlbums > 0) {
       return res.status(409).json({
-        message: "Artis tidak dapat dihapus karena masih memiliki lagu",
-        jumlahLagu: relatedSongs
+        message: "Artis tidak dapat dihapus karena masih memiliki lagu atau album",
+        jumlahLagu: relatedSongs,
+        jumlahAlbum: relatedAlbums
       });
     }
 

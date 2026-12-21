@@ -1,18 +1,5 @@
 const mongoose = require("mongoose");
 
-const albumSchema = new mongoose.Schema(
-  {
-    namaAlbum: {
-      type: String,
-      required: true,
-      trim: true
-    }
-  },
-  {
-    _id: false
-  }
-);
-
 const songSchema = new mongoose.Schema(
   {
     judul: {
@@ -25,8 +12,9 @@ const songSchema = new mongoose.Schema(
       ref: "Artist",
       required: true
     },
-    album: {
-      type: albumSchema,
+    albumId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Album",
       required: true
     },
     tahunRilis: {

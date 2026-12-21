@@ -35,30 +35,24 @@ function formatDurasi(detik) {
   return `${menit}:${String(sisaDetik).padStart(2, '0')}`;
 }
 
-function kelompokkanAlbum(lagu) {
-  const albumMap = new Map();
+function kelompokkanAlbum(albums, songs) {
+  return albums.map((album) => {
+    const lagu = songs.filter((item) =>
+      String(item.albumId?._id || item.albumId) === String(album._id));
+    const tahun = lagu
+      .map((item) => Number(item.tahunRilis))
+      .filter((year) => Number.isInteger(year));
 
-  lagu.forEach((item) => {
-    const namaAlbum = item.album?.namaAlbum?.trim() || 'Tanpa album';
-    const namaArtis = item.artisId?.namaArtis || 'Artis tidak diketahui';
-    const identitasArtis = item.artisId?._id || namaArtis.toLocaleLowerCase('id');
-    const key = `${identitasArtis}:${namaAlbum.toLocaleLowerCase('id')}`;
-
-    if (!albumMap.has(key)) {
-      albumMap.set(key, { key, namaAlbum, namaArtis, lagu: [], tahun: [] });
-    }
-
-    const album = albumMap.get(key);
-    album.lagu.push(item);
-    if (Number.isInteger(Number(item.tahunRilis))) album.tahun.push(Number(item.tahunRilis));
+    return {
+      ...album,
+      key: album._id,
+      namaArtis: album.artisId?.namaArtis || 'Artis tidak diketahui',
+      lagu,
+      jumlahLagu: lagu.length,
+      tahunAwal: tahun.length ? Math.min(...tahun) : null,
+      tahunAkhir: tahun.length ? Math.max(...tahun) : null,
+    };
   });
-
-  return [...albumMap.values()].map((album) => ({
-    ...album,
-    jumlahLagu: album.lagu.length,
-    tahunAwal: album.tahun.length ? Math.min(...album.tahun) : null,
-    tahunAkhir: album.tahun.length ? Math.max(...album.tahun) : null,
-  }));
 }
 
 function perbaruiStateBersarang(setState, path, value) {
@@ -234,17 +228,17 @@ function AuthPage({ halaman, onNavigate, onLogin, notice }) {
   );
 }
 
-function FormData({ artists, token, initialItem, onSaved, onCancel, onUnauthorized }) {
+function FormData({ artists, albums, token, initialItem, onSaved, onCancel, onUnauthorized }) {
   const sedangEdit = Boolean(initialItem);
   const jenisAwal = initialItem?.namaArtis ? 'artis' : 'lagu';
   const [jenis, setJenis] = useState(jenisAwal);
   const [song, setSong] = useState(() => initialItem && jenisAwal === 'lagu' ? {
     judul: initialItem.judul || '',
     artisId: initialItem.artisId?._id || initialItem.artisId || '',
-    album: { namaAlbum: initialItem.album?.namaAlbum || '' },
+    albumId: initialItem.albumId?._id || initialItem.albumId || '',
     tahunRilis: String(initialItem.tahunRilis || ''),
     durasiDetik: String(initialItem.durasiDetik || ''),
-  } : { judul: '', artisId: '', album: { namaAlbum: '' }, tahunRilis: '', durasiDetik: '' });
+  } : { judul: '', artisId: '', albumId: '', tahunRilis: '', durasiDetik: '' });
   const [artist, setArtist] = useState(() => initialItem && jenisAwal === 'artis' ? {
     namaArtis: initialItem.namaArtis || '',
     genre: initialItem.genre || '',
@@ -253,6 +247,8 @@ function FormData({ artists, token, initialItem, onSaved, onCancel, onUnauthoriz
   const [errors, setErrors] = useState({});
   const [status, setStatus] = useState({ type: '', message: '' });
   const [submitting, setSubmitting] = useState(false);
+  const albumsForArtist = albums.filter((item) =>
+    String(item.artisId?._id || item.artisId) === String(song.artisId));
 
   function ubahJenis(nilai) {
     if (sedangEdit) return;
@@ -263,8 +259,13 @@ function FormData({ artists, token, initialItem, onSaved, onCancel, onUnauthoriz
 
   function ubahSong(event) {
     const { name, value } = event.target;
-    perbaruiStateBersarang(setSong, name, value);
-    setErrors((state) => ({ ...state, [name]: '' }));
+    if (name === 'artisId') {
+      setSong((state) => ({ ...state, artisId: value, albumId: '' }));
+      setErrors((state) => ({ ...state, artisId: '', albumId: '' }));
+    } else {
+      perbaruiStateBersarang(setSong, name, value);
+      setErrors((state) => ({ ...state, [name]: '' }));
+    }
     setStatus({ type: '', message: '' });
   }
 
@@ -283,7 +284,7 @@ function FormData({ artists, token, initialItem, onSaved, onCancel, onUnauthoriz
     } else {
       if (!song.judul.trim()) nextErrors.judul = 'Judul lagu wajib diisi.';
       if (!song.artisId) nextErrors.artisId = 'Pilih artis terlebih dahulu.';
-      if (!song.album.namaAlbum.trim()) nextErrors['album.namaAlbum'] = 'Nama album wajib diisi.';
+      if (!song.albumId) nextErrors.albumId = 'Pilih album terlebih dahulu.';
       if (!Number.isInteger(Number(song.tahunRilis)) || Number(song.tahunRilis) < 1900) nextErrors.tahunRilis = 'Tahun rilis harus berupa angka minimal 1900.';
       if (!Number.isInteger(Number(song.durasiDetik)) || Number(song.durasiDetik) < 1) nextErrors.durasiDetik = 'Durasi harus berupa bilangan bulat minimal 1 detik.';
     }
@@ -314,12 +315,12 @@ function FormData({ artists, token, initialItem, onSaved, onCancel, onUnauthoriz
           payload: {
             judul: song.judul.trim(),
             artisId: song.artisId,
-            album: { namaAlbum: song.album.namaAlbum.trim() },
+            albumId: song.albumId,
             tahunRilis: Number(song.tahunRilis),
             durasiDetik: Number(song.durasiDetik),
           },
         });
-        if (!sedangEdit) setSong({ judul: '', artisId: '', album: { namaAlbum: '' }, tahunRilis: '', durasiDetik: '' });
+        if (!sedangEdit) setSong({ judul: '', artisId: '', albumId: '', tahunRilis: '', durasiDetik: '' });
         setStatus({ type: 'success', message: sedangEdit ? 'Data lagu berhasil diperbarui.' : 'Data lagu berhasil ditambahkan.' });
         onSaved('lagu');
       }
@@ -366,7 +367,15 @@ function FormData({ artists, token, initialItem, onSaved, onCancel, onUnauthoriz
             {errors.artisId && <span className="field-error">{errors.artisId}</span>}
             {artists.length === 0 && <span className="field-hint">Tambahkan data artis terlebih dahulu.</span>}
           </label>
-          <FormInput label="Nama album" name="album.namaAlbum" value={song.album.namaAlbum} onChange={ubahSong} error={errors['album.namaAlbum']} />
+          <label className="form-field" htmlFor="albumId">
+            <span>Album</span>
+            <select id="albumId" name="albumId" value={song.albumId} onChange={ubahSong} disabled={!song.artisId || albumsForArtist.length === 0} aria-invalid={Boolean(errors.albumId)}>
+              <option value="">{song.artisId ? 'Pilih album' : 'Pilih artis terlebih dahulu'}</option>
+              {albumsForArtist.map((item) => <option key={item._id} value={item._id}>{item.namaAlbum}</option>)}
+            </select>
+            {errors.albumId && <span className="field-error">{errors.albumId}</span>}
+            {song.artisId && albumsForArtist.length === 0 && <span className="field-hint">Belum ada album untuk artis ini.</span>}
+          </label>
           <FormInput label="Tahun rilis" name="tahunRilis" type="number" min="1900" step="1" value={song.tahunRilis} onChange={ubahSong} error={errors.tahunRilis} />
           <FormInput label="Durasi (detik)" name="durasiDetik" type="number" min="1" step="1" value={song.durasiDetik} onChange={ubahSong} error={errors.durasiDetik} />
         </div>
@@ -400,7 +409,7 @@ function TabelLagu({ data, onEdit, onDelete }) {
             <tr key={lagu._id}>
               <td className="primary-cell">{lagu.judul}</td>
               <td>{lagu.artisId?.namaArtis || '-'}</td>
-              <td>{lagu.album?.namaAlbum || '-'}</td>
+              <td>{lagu.albumId?.namaAlbum || '-'}</td>
               <td>{lagu.tahunRilis || '-'}</td>
               <td>{formatDurasi(lagu.durasiDetik)}</td>
               {(onEdit || onDelete) && (
@@ -487,6 +496,7 @@ export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const [lagu, setLagu] = useState([]);
+  const [albums, setAlbums] = useState([]);
   const [artis, setArtis] = useState([]);
   const [halamanState, setHalamanState] = useState('lagu');
   const [token, setToken] = useState(() => sessionStorage.getItem('ruangMusikToken') || '');
@@ -541,13 +551,15 @@ export default function App() {
       setError('');
 
       try {
-        const [daftarLagu, daftarArtis] = await Promise.all([
+        const [daftarLagu, daftarArtis, daftarAlbum] = await Promise.all([
           ambilData('songs'),
           ambilData('artists'),
+          ambilData('albums'),
         ]);
         if (masihAktif) {
           setLagu(daftarLagu);
           setArtis(daftarArtis);
+          setAlbums(daftarAlbum);
         }
       } catch (err) {
         if (masihAktif) setError(err.message || 'Tidak dapat memuat data.');
@@ -560,12 +572,12 @@ export default function App() {
     return () => { masihAktif = false; };
   }, [refreshKey]);
 
-  const daftarAlbum = kelompokkanAlbum(lagu);
+  const daftarAlbum = kelompokkanAlbum(albums, lagu);
   const dataAktif = halaman === 'lagu' ? lagu : halaman === 'artis' ? artis : daftarAlbum;
   const kataKunci = pencarian.trim().toLocaleLowerCase('id');
   const dataTersaring = dataAktif.filter((item) => {
     const teks = halaman === 'lagu'
-      ? [item.judul, item.artisId?.namaArtis, item.album?.namaAlbum, item.tahunRilis]
+      ? [item.judul, item.artisId?.namaArtis, item.albumId?.namaAlbum, item.tahunRilis]
       : halaman === 'artis'
         ? [item.namaArtis, item.genre, item.deskripsi]
         : [item.namaAlbum, item.namaArtis, ...item.lagu.map((laguItem) => laguItem.judul), item.tahunAwal, item.tahunAkhir];
@@ -788,6 +800,7 @@ export default function App() {
             <FormData
               key={`edit-${editItem._id}`}
               artists={artis}
+              albums={albums}
               token={token}
               initialItem={editItem}
               onSaved={selesaiSimpan}
@@ -803,6 +816,7 @@ export default function App() {
             <FormData
               key="create"
               artists={artis}
+              albums={albums}
               token={token}
               onSaved={selesaiSimpan}
               onUnauthorized={() => keluar('Sesi login berakhir. Silakan masuk kembali.')}

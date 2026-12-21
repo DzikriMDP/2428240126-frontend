@@ -6,6 +6,7 @@ const mongoose = require("mongoose");
 
 const songRoutes = require("./routes/songRoutes");
 const artistRoutes = require("./routes/artistRoutes");
+const albumRoutes = require("./routes/albumRoutes");
 const authRoutes = require("./routes/authRoutes");
 
 const logger = require("./middlewares/logger");
@@ -36,6 +37,8 @@ app.get("/", (req, res) => {
       createSong: "POST /songs",
       updateSong: "PUT /songs/:id",
       deleteSong: "DELETE /songs/:id",
+      getAllAlbums: "GET /albums",
+      getAlbumById: "GET /albums/:id",
       getAllArtists: "GET /artists",
       getArtistById: "GET /artists/:id",
       createArtist: "POST /artists",
@@ -50,6 +53,7 @@ app.get("/", (req, res) => {
 
 app.use("/auth", authRoutes);
 app.use("/songs", cekApiKey, songRoutes);
+app.use("/albums", cekApiKey, albumRoutes);
 app.use("/artists", cekApiKey, artistRoutes);
 
 app.use(notFound);

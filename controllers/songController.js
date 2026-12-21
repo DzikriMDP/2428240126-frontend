@@ -2,6 +2,17 @@
 const mongoose = require("mongoose");
 const Song = require("../models/songModel");
 const Artist = require("../models/artistModel");
+const Album = require("../models/albumModel");
+
+const getAlbumName = (album) =>
+  typeof album === "string" ? album.trim() : album?.namaAlbum?.trim();
+
+const findOrCreateAlbum = (namaAlbum, artisId) =>
+  Album.findOneAndUpdate(
+    { namaAlbum, artisId },
+    { $setOnInsert: { namaAlbum, artisId } },
+    { upsert: true, new: true, runValidators: true }
+  );
 
 // Mengambil semua lagu dengan filter, pagination, sorting, dan projection
 const getAllSongs = async (req, res, next) => {
@@ -79,7 +90,7 @@ const getAllSongs = async (req, res, next) => {
     const allowedFields = [
       "judul",
       "artisId",
-      "album",
+      "albumId",
       "tahunRilis",
       "durasiDetik",
       "createdAt",
@@ -102,6 +113,7 @@ const getAllSongs = async (req, res, next) => {
     const songs = await Song.find(filter)
       .select(projection)
       .populate("artisId", "namaArtis genre deskripsi")
+      .populate("albumId", "namaAlbum artisId")
       .sort(sortQuery)
       .skip(skip)
       .limit(dataLimit);
@@ -135,7 +147,8 @@ const getSongById = async (req, res, next) => {
     }
 
     const song = await Song.findById(id)
-      .populate("artisId", "namaArtis genre deskripsi");
+      .populate("artisId", "namaArtis genre deskripsi")
+      .populate("albumId", "namaAlbum artisId");
 
     if (!song) {
       return res.status(404).json({
@@ -160,11 +173,12 @@ const createSong = async (req, res, next) => {
       artis,
       artisId,
       album,
+      albumId,
       tahunRilis,
       durasiDetik
     } = req.body;
 
-    if (!judul || (!artis && !artisId) || !album ||
+    if (!judul || (!artis && !artisId) || (!album && !albumId) ||
         tahunRilis === undefined || durasiDetik === undefined) {
       return res.status(400).json({
         message: "judul, artis/artisId, album, tahunRilis, dan durasiDetik wajib diisi"
@@ -194,20 +208,39 @@ const createSong = async (req, res, next) => {
       });
     }
 
-    const albumData = typeof album === "string"
-      ? { namaAlbum: album }
-      : album;
+    let albumDocument;
+
+    if (albumId) {
+      if (!mongoose.Types.ObjectId.isValid(albumId)) {
+        return res.status(400).json({ message: "ID album tidak valid" });
+      }
+
+      albumDocument = await Album.findById(albumId);
+      if (!albumDocument) {
+        return res.status(404).json({ message: "Data album tidak ditemukan" });
+      }
+      if (String(albumDocument.artisId) !== String(artist._id)) {
+        return res.status(400).json({ message: "Album tidak sesuai dengan artis lagu" });
+      }
+    } else {
+      const namaAlbum = getAlbumName(album);
+      if (!namaAlbum) {
+        return res.status(400).json({ message: "Nama album wajib diisi" });
+      }
+      albumDocument = await findOrCreateAlbum(namaAlbum, artist._id);
+    }
 
     const newSong = await Song.create({
       judul,
       artisId: artist._id,
-      album: albumData,
+      albumId: albumDocument._id,
       tahunRilis,
       durasiDetik
     });
 
     const savedSong = await Song.findById(newSong._id)
-      .populate("artisId", "namaArtis genre deskripsi");
+      .populate("artisId", "namaArtis genre deskripsi")
+      .populate("albumId", "namaAlbum artisId");
 
     res.status(201).json({
       message: "Lagu berhasil ditambahkan",
@@ -234,20 +267,20 @@ const updateSong = async (req, res, next) => {
       artis,
       artisId,
       album,
+      albumId,
       tahunRilis,
       durasiDetik
     } = req.body;
+
+    const currentSong = await Song.findById(id).populate("albumId", "namaAlbum artisId");
+    if (!currentSong) {
+      return res.status(404).json({ message: "Data lagu tidak ditemukan" });
+    }
 
     const updateData = {};
 
     if (judul !== undefined) {
       updateData.judul = judul;
-    }
-
-    if (album !== undefined) {
-      updateData.album = typeof album === "string"
-        ? { namaAlbum: album }
-        : album;
     }
 
     if (tahunRilis !== undefined) {
@@ -259,6 +292,8 @@ const updateSong = async (req, res, next) => {
     }
 
     // Memperbarui relasi artis jika dikirim
+    let targetArtistId = currentSong.artisId;
+
     if (artisId || artis) {
       let artist;
 
@@ -283,6 +318,35 @@ const updateSong = async (req, res, next) => {
       }
 
       updateData.artisId = artist._id;
+      targetArtistId = artist._id;
+    }
+
+    if (album !== undefined || albumId !== undefined || artisId || artis) {
+      let albumDocument;
+
+      if (albumId) {
+        if (!mongoose.Types.ObjectId.isValid(albumId)) {
+          return res.status(400).json({ message: "ID album tidak valid" });
+        }
+
+        albumDocument = await Album.findById(albumId);
+        if (!albumDocument) {
+          return res.status(404).json({ message: "Data album tidak ditemukan" });
+        }
+        if (String(albumDocument.artisId) !== String(targetArtistId)) {
+          return res.status(400).json({ message: "Album tidak sesuai dengan artis lagu" });
+        }
+      } else {
+        const namaAlbum = album !== undefined
+          ? getAlbumName(album)
+          : currentSong.albumId?.namaAlbum;
+        if (!namaAlbum) {
+          return res.status(400).json({ message: "Nama album wajib diisi" });
+        }
+        albumDocument = await findOrCreateAlbum(namaAlbum, targetArtistId);
+      }
+
+      updateData.albumId = albumDocument._id;
     }
 
     const updatedSong = await Song.findByIdAndUpdate(
@@ -292,7 +356,9 @@ const updateSong = async (req, res, next) => {
         new: true,
         runValidators: true
       }
-    ).populate("artisId", "namaArtis genre deskripsi");
+    )
+      .populate("artisId", "namaArtis genre deskripsi")
+      .populate("albumId", "namaAlbum artisId");
 
     if (!updatedSong) {
       return res.status(404).json({
